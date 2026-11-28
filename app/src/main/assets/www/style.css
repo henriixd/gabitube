@@ -1,3 +1,8 @@
+/* Fonte Baloo 2 embutida no app (nada é baixado de fora) */
+@font-face { font-family: "Baloo 2"; font-weight: 500; font-display: swap; src: url(fonts/baloo2-500.woff2) format("woff2"); }
+@font-face { font-family: "Baloo 2"; font-weight: 600 700; font-display: swap; src: url(fonts/baloo2-700.woff2) format("woff2"); }
+@font-face { font-family: "Baloo 2"; font-weight: 800; font-display: swap; src: url(fonts/baloo2-800.woff2) format("woff2"); }
+
 /* ===== Cores e fontes (troque aqui quando escolher o design) ===== */
 :root {
   /* Paleta "Universo Mágico" (Opção B). Para a Opção A troque por:
@@ -230,3 +235,17 @@ textarea:focus { outline: none; border-color: var(--primary); }
   transition: all .25s; pointer-events: none; max-width: 90vw; text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ===== Vídeos bloqueados ===== */
+.warn { color: #D9466A; font-weight: 700; }
+.ch-name small { white-space: normal; }
+#ytwrap.gone { visibility: hidden; }
+
+/* ===== Versão Play Store: player do YouTube com os controles dele, sem nada por cima ===== */
+.play-mode #shield, .play-mode #pausedCover, .play-mode #pBusy,
+.play-mode .c-mid, .play-mode .c-bottom { display: none !important; }
+.play-mode .controls { bottom: auto; height: 64px; background: #1E1440; opacity: 1 !important; }
+.play-mode .controls.off .ctl { pointer-events: auto !important; }
+.play-mode .c-top { padding: 6px 14px; height: 64px; }
+.play-mode #ytwrap { top: 64px !important; height: calc(100% - 64px) !important; }
+.play-mode #ytwrap iframe { top: 0; height: 100% !important; }

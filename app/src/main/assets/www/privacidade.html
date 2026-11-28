@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GabiTube — Política de Privacidade</title>
+<style>
+  body { margin: 0; background: #F8F7FF; color: #240046; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { color: #7A3FC6; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 28px 0 6px; }
+  .date { color: #7A6A96; margin: 0 0 20px; }
+  .box { background: #fff; border-radius: 16px; padding: 16px 18px; box-shadow: 0 3px 0 #ECE6FA; }
+  a { color: #7A3FC6; }
+  #voltar { display: none; margin-bottom: 8px; font-size: 1rem; background: #ECE6FA; border: 0; border-radius: 999px; padding: 8px 16px; color: #240046; }
+</style>
+</head>
+<body>
+<main>
+<button id="voltar" onclick="history.back()">← Voltar</button>
+<h1>Política de Privacidade do GabiTube</h1>
+<p class="date">Última atualização: 28 de novembro de 2026</p>
+
+<div class="box">
+<p><b>Resumo:</b> o GabiTube não pede cadastro, não coleta dados pessoais, não tem anúncios próprios e não envia nada para servidores nossos. Tudo o que o app guarda fica somente no aparelho.</p>
+</div>
+
+<h2>1. Quem somos</h2>
+<p>O GabiTube é um aplicativo criado por Nífer Batista para que pais e responsáveis escolham quais canais do YouTube as crianças podem assistir. Contato: <a href="https://github.com/henriixd/gabitube">github.com/henriixd/gabitube</a>.</p>
+
+<h2>2. O que fica guardado no aparelho</h2>
+<p>Para funcionar, o app guarda localmente, apenas no próprio celular ou tablet:</p>
+<ul>
+  <li>a lista de canais e playlists que o responsável adicionou;</li>
+  <li>a lista de vídeos recentes desses canais (títulos e códigos dos vídeos);</li>
+  <li>a senha dos pais, guardada de forma embaralhada (hash), nunca em texto aberto;</li>
+  <li>as opções escolhidas na área dos pais.</li>
+</ul>
+<p>Esses dados não saem do aparelho, não são enviados para nós e não são compartilhados com ninguém. Desinstalar o app ou limpar os dados dele apaga tudo.</p>
+
+<h2>3. O que não coletamos</h2>
+<p>Não coletamos nome, idade, e-mail, telefone, localização, fotos, contatos, identificadores de publicidade nem qualquer outro dado pessoal de crianças ou adultos. O app não tem cadastro, chat, compras dentro do app nem anúncios próprios.</p>
+
+<h2>4. YouTube</h2>
+<p>Os vídeos são exibidos pelo player oficial do YouTube, no modo de privacidade aprimorada (youtube-nocookie.com). Para mostrar a lista de vídeos, o app consulta páginas públicas do YouTube dos canais escolhidos. Ao reproduzir um vídeo, o YouTube/Google pode tratar dados conforme as políticas deles:</p>
+<ul>
+  <li><a href="https://www.youtube.com/t/terms">Termos de Serviço do YouTube</a></li>
+  <li><a href="https://policies.google.com/privacy">Política de Privacidade do Google</a></li>
+</ul>
+<p>Os vídeos e canais pertencem aos seus criadores. O GabiTube não é afiliado ao YouTube nem ao Google.</p>
+
+<h2>5. Crianças</h2>
+<p>O app foi pensado para famílias. A área de configuração é protegida por um portão para adultos (segurar o cadeado e digitar a senha). Links que levariam para fora do app também pedem a senha dos pais.</p>
+
+<h2>6. Permissões</h2>
+<p>O app usa apenas a permissão de acesso à internet, necessária para buscar e reproduzir os vídeos.</p>
+
+<h2>7. Mudanças nesta política</h2>
+<p>Se esta política mudar, a nova versão será publicada nesta página com a data atualizada.</p>
+</main>
+<script>
+  // Dentro do app: o botão "voltar" do Android volta para o GabiTube.
+  if (location.hostname === 'appassets.androidplatform.net') {
+    document.getElementById('voltar').style.display = 'inline-block';
+    window.tkBack = function () { history.back(); return true; };
+  }
+</script>
+</body>
+</html>

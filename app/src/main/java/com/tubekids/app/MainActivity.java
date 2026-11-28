@@ -2,12 +2,20 @@ package com.tubekids.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
+import org.json.JSONObject;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -51,15 +59,20 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private WebViewAssetLoader assetLoader;
+    private FrameLayout root;
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        root = new FrameLayout(this);
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#F8F7FF"));
-        setContentView(web);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -89,14 +102,54 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
-                // Bloqueia tudo que tentar sair do app (YouTube, links, outros apps).
-                return !APP_HOST.equals(request.getUrl().getHost());
+                Uri u = request.getUrl();
+                if (APP_HOST.equals(u.getHost())) return false;
+                // Link para fora do app (YouTube, sites): só abre com a senha dos pais.
+                if ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) {
+                    web.evaluateJavascript("window.tkExternal && window.tkExternal(" + JSONObject.quote(u.toString()) + ")", null);
+                }
+                return true;
             }
         });
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            // Botão de tela cheia do player do YouTube (versão Play Store).
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullscreenView != null) { callback.onCustomViewHidden(); return; }
+                fullscreenView = view;
+                fullscreenCallback = callback;
+                root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                hideSystemBars();
+            }
+
+            @Override
+            public void onHideCustomView() {
+                exitFullscreen();
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "TubeKidsNative");
         web.loadUrl(START_URL);
         hideSystemBars();
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+    }
+
+    private void exitFullscreen() {
+        if (fullscreenView == null) return;
+        root.removeView(fullscreenView);
+        fullscreenView = null;
+        if (fullscreenCallback != null) fullscreenCallback.onCustomViewHidden();
+        fullscreenCallback = null;
+    }
+
+    private void handleBack() {
+        if (fullscreenView != null) { exitFullscreen(); return; }
+        web.evaluateJavascript("window.tkBack ? window.tkBack() : false", value -> {
+            if (!"true".equals(value)) finish();
+        });
     }
 
     /** Busca páginas do YouTube pelo lado nativo (sem bloqueio de CORS). */
@@ -154,6 +207,23 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean isPlay() {
+            return BuildConfig.PLAY_STORE;
+        }
+
+        /** Só é chamado depois que o adulto digita a senha. */
+        @JavascriptInterface
+        public void openExternal(final String url) {
+            runOnUiThread(() -> {
+                try {
+                    Uri u = Uri.parse(url);
+                    if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return;
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
         public void landscape(final boolean on) {
             runOnUiThread(() -> setRequestedOrientation(on
                     ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -163,6 +233,14 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                return;
+            }
+        }
         web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -179,9 +257,7 @@ public class MainActivity extends Activity {
     @SuppressLint("MissingSuperCall")
     @Override
     public void onBackPressed() {
-        web.evaluateJavascript("window.tkBack ? window.tkBack() : false", value -> {
-            if (!"true".equals(value)) finish();
-        });
+        handleBack(); // Android 12 ou mais antigo
     }
 
     @Override

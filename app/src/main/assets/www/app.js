@@ -4,6 +4,10 @@
 const $ = (s) => document.querySelector(s);
 const IN_APP = location.hostname === 'appassets.androidplatform.net';
 const NATIVE = window.TubeKidsNative || null;
+// Versão Play Store: mostra os controles normais do YouTube (regras do YouTube).
+// Versão Casa: player blindado, só com os botões do GabiTube.
+const PLAY = (NATIVE && typeof NATIVE.isPlay === 'function' && NATIVE.isPlay()) || /[?&]play=1/.test(location.search);
+if (PLAY) document.documentElement.classList.add('play-mode');
 const YT_NS = 'http://www.youtube.com/xml/schemas/2015';
 const STALE_MS = 30 * 60 * 1000;   // atualiza cada canal a cada 30 min
 const PAGE_SIZE = 40;              // quantos vídeos desenhar por vez
@@ -20,6 +24,8 @@ let settings = Object.assign({ shorts: true }, store.get('settings', {}));
 const saveChannels = () => store.set('channels', channels);
 const saveCache = () => store.set('cache', cache);
 const saveSettings = () => store.set('settings', settings);
+let emb = store.get('emb', {});                         // videoId -> 1 (pode tocar) | 0 (bloqueado pelo canal)
+const saveEmb = () => store.set('emb', emb);
 
 /* ---------- utilidades ---------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -191,6 +197,7 @@ function buildList() {
     if (!e) continue;
     for (const v of e.videos) {
       if (!settings.shorts && v.s) continue;
+      if (emb[v.id] === 0) continue;               // canal não deixa tocar fora do YouTube
       if (seen.has(v.id)) continue;
       seen.add(v.id);
       out.push(Object.assign({ c: c.id }, v));
@@ -254,13 +261,44 @@ function softRender() {
   }, 400);
 }
 
+/* ---------- vídeos que o canal não deixa tocar fora do YouTube ---------- */
+async function checkEmbed(id) {
+  try {
+    await ytGet('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+    emb[id] = 1;
+  } catch (e) {
+    const m = /HTTP (\d+)/.exec(e.message || '');
+    if (m && ['401', '403', '404'].includes(m[1])) emb[id] = 0;   // 401 = incorporação desativada pelo dono
+  }
+}
+async function checkEmbeds(ids) {
+  ids = [...new Set(ids)].filter((id) => !(id in emb));
+  if (!ids.length) return 0;
+  let i = 0;
+  const w = async () => { while (i < ids.length) await checkEmbed(ids[i++]); };
+  await Promise.all(Array.from({ length: Math.min(4, ids.length) }, w));
+  saveEmb();
+  return ids.length;
+}
+const allVideoIds = () => channels.flatMap((c) => (cache[c.id] ? cache[c.id].videos.map((v) => v.id) : []));
+function embStats(id) {
+  const vids = cache[id] ? cache[id].videos : [];
+  let checked = 0, blocked = 0;
+  for (const v of vids) { if (v.id in emb) { checked++; if (emb[v.id] === 0) blocked++; } }
+  return { total: vids.length, checked, blocked, allBlocked: checked > 0 && blocked === checked };
+}
+
 /* ---------- atualização ---------- */
 let refreshing = false;
 async function refresh(force) {
   if (refreshing) return;
   const now = Date.now();
   const todo = channels.filter((c) => force || !cache[c.id] || now - cache[c.id].at > STALE_MS);
-  if (!todo.length) { if (force) toast('Tudo em dia!'); return; }
+  if (!todo.length) {
+    if (force) toast('Tudo em dia!');
+    if (await checkEmbeds(allVideoIds())) softRender();
+    return;
+  }
   refreshing = true;
   $('#btnRefresh').classList.add('spin');
   if (!list.length) renderFeed();
@@ -279,6 +317,7 @@ async function refresh(force) {
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, todo.length) }, worker));
   saveCache(); saveChannels();
+  await checkEmbeds(allVideoIds());
   refreshing = false;
   $('#btnRefresh').classList.remove('spin');
   softRender();
@@ -308,8 +347,9 @@ async function openPlayer(i) {
   if (!current) return;
   $('#player').classList.remove('hidden');
   $('#endScreen').classList.add('hidden');
+  $('#ytwrap').classList.remove('gone');
   $('#pausedCover').classList.add('hidden');
-  $('#pBusy').classList.remove('hidden');
+  if (!PLAY) $('#pBusy').classList.remove('hidden');
   $('#pTitle').textContent = current.t;
   $('#pSeek').value = 0; $('#pCur').textContent = '0:00'; $('#pDur').textContent = '0:00';
   showControls();
@@ -321,13 +361,13 @@ async function openPlayer(i) {
       host: 'https://www.youtube-nocookie.com',
       videoId: current.id,
       playerVars: {
-        autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1,
-        iv_load_policy: 3, disablekb: 1, fs: 0, cc_load_policy: 0, origin: location.origin,
+        autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin,
+        controls: PLAY ? 1 : 0, fs: PLAY ? 1 : 0, disablekb: PLAY ? 0 : 1,
       },
       events: {
         onReady: () => { playerReady = true; if (pendingId && pendingId !== current.id) player.loadVideoById(current.id); else player.playVideo(); },
         onStateChange: onState,
-        onError: () => showEndMsg('Ops! Esse vídeo não pode passar aqui.'),
+        onError: onPlayerError,
       },
     });
   } else if (!playerReady) {
@@ -337,22 +377,44 @@ async function openPlayer(i) {
   }
 }
 
+let listDirty = false;
+function onPlayerError(e) {
+  const code = e && e.data;
+  if (current && [100, 101, 150].includes(code)) {
+    emb[current.id] = 0; saveEmb(); listDirty = true;
+    showEndMsg('Esse vídeo não pode passar aqui. Já tirei ele da lista 👍');
+  } else {
+    showEndMsg('Ops! Esse vídeo não pode passar agora.');
+  }
+}
+
+/** Só deixa tocar vídeos da lista dos pais (ou do mesmo canal do vídeo atual). */
+function guardVideo() {
+  const d = player.getVideoData ? player.getVideoData() : null;
+  if (!d || !d.video_id || !current || d.video_id === current.id) return true;
+  const j = list.findIndex((v) => v.id === d.video_id);
+  const ch = chById(current.c);
+  if (j >= 0) { curIndex = j; current = list[j]; }
+  else if (ch && d.author && d.author === ch.name) { current = Object.assign({}, current, { id: d.video_id, t: d.title || current.t }); }
+  else { player.loadVideoById(current.id); return false; }
+  $('#pTitle').textContent = current.t;
+  return true;
+}
+
 function onState(e) {
   const S = YT.PlayerState;
   if (e.data === S.PLAYING) {
-    // trava de segurança: se por algum motivo tocar outro vídeo, volta para o escolhido
-    const d = player.getVideoData ? player.getVideoData() : null;
-    if (d && d.video_id && current && d.video_id !== current.id) { player.loadVideoById(current.id); return; }
+    if (!guardVideo()) return;
     $('#pBusy').classList.add('hidden');
     $('#pausedCover').classList.add('hidden');
     $('#pToggleIcon').setAttribute('href', '#i-pause');
     startTick(); scheduleHide();
   } else if (e.data === S.PAUSED) {
-    $('#pausedCover').classList.remove('hidden');
+    if (!PLAY) $('#pausedCover').classList.remove('hidden');
     $('#pToggleIcon').setAttribute('href', '#i-play');
     showControls(true);
   } else if (e.data === S.BUFFERING) {
-    $('#pBusy').classList.remove('hidden');
+    if (!PLAY) $('#pBusy').classList.remove('hidden');
   } else if (e.data === S.ENDED) {
     stopTick();
     showEnd();
@@ -380,6 +442,7 @@ function showControls(stay) {
 }
 function scheduleHide() {
   clearTimeout(hideT);
+  if (PLAY) return;
   hideT = setTimeout(() => {
     if (playerReady && player.getPlayerState() === YT.PlayerState.PLAYING) $('#controls').classList.add('off');
   }, 3000);
@@ -401,6 +464,7 @@ function showEnd() {
   $('#endMsg').textContent = 'Acabou! 🎉';
   $('#endReplay').classList.remove('hidden');
   fillMore();
+  $('#ytwrap').classList.add('gone');
   $('#endScreen').classList.remove('hidden');
   $('#pBusy').classList.add('hidden');
   if (NATIVE) NATIVE.keepAwake(false);
@@ -411,6 +475,7 @@ function showEndMsg(msg) {
   $('#endMsg').textContent = msg;
   $('#endReplay').classList.add('hidden');
   fillMore();
+  $('#ytwrap').classList.add('gone');
   $('#endScreen').classList.remove('hidden');
   $('#pBusy').classList.add('hidden');
 }
@@ -421,6 +486,7 @@ function closePlayer() {
   $('#player').classList.add('hidden');
   if (NATIVE) { NATIVE.keepAwake(false); NATIVE.landscape(false); }
   current = null;
+  if (listDirty) { listDirty = false; renderAll(); }
 }
 
 function togglePlay() {
@@ -440,8 +506,9 @@ async function hashPin(p) {
   let h = 0; for (const ch of txt) h = (h * 31 + ch.charCodeAt(0)) | 0; return 'x' + h;
 }
 
-function askPin(onOk, forceCreate) {
-  pinOk = onOk; pinBuf = '';
+let pinLabel = '';
+function askPin(onOk, forceCreate, label) {
+  pinOk = onOk; pinBuf = ''; pinLabel = label || '';
   pinMode = forceCreate || !store.get('pin', null) ? 'create' : 'check';
   setPinText();
   $('#pin').classList.remove('hidden');
@@ -449,7 +516,7 @@ function askPin(onOk, forceCreate) {
 function setPinText(err) {
   const t = { check: ['Área dos pais', 'Digite a senha'], create: ['Crie uma senha', '4 números que só os adultos sabem'], confirm: ['Confirme a senha', 'Digite de novo'] }[pinMode];
   $('#pinTitle').textContent = t[0];
-  const sub = $('#pinSub'); sub.textContent = err || t[1]; sub.classList.toggle('err', !!err);
+  const sub = $('#pinSub'); sub.textContent = err || (pinMode === 'check' && pinLabel) || t[1]; sub.classList.toggle('err', !!err);
   [...$('#pinDots').children].forEach((d, k) => d.classList.toggle('on', k < pinBuf.length));
 }
 function pinShake(msg) {
@@ -491,6 +558,7 @@ function closeParent() {
   $('#addStatus').textContent = '';
   renderAll();
   window.scrollTo(0, 0);
+  refresh(false);
 }
 
 function renderChannelList() {
@@ -498,9 +566,12 @@ function renderChannelList() {
   const el = $('#chList');
   if (!channels.length) { el.innerHTML = '<div class="ch-empty">Nenhum canal ainda. Adicione o primeiro acima 👆</div>'; return; }
   el.innerHTML = channels.map((c) => {
-    const n = cache[c.id] ? cache[c.id].videos.length : 0;
+    const st = embStats(c.id);
+    let info = `${st.total} vídeos recentes`;
+    if (st.allBlocked) info = '<span class="warn">⚠️ Este canal não permite tocar fora do YouTube</span>';
+    else if (st.blocked) info += ` · <span class="warn">${st.blocked} bloqueado(s) pelo canal, escondidos</span>`;
     return `<div class="ch-row"><img src="${esc(c.avatar || AVATAR_FALLBACK)}" alt="" referrerpolicy="no-referrer">
-      <div class="ch-name">${esc(c.name || c.id)}<small>${n} vídeos recentes</small></div>
+      <div class="ch-name">${esc(c.name || c.id)}<small>${info}</small></div>
       <button class="ch-del" data-del="${esc(c.id)}"><svg><use href="#i-trash"/></svg>Remover</button></div>`;
   }).join('');
 }
@@ -510,7 +581,7 @@ async function addChannels() {
   const links = raw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
   if (!links.length) { setStatus('Cole o link de um canal primeiro.', 'err'); return; }
   const btn = $('#addBtn'); btn.disabled = true;
-  const added = [], failed = [], dup = [];
+  const added = [], failed = [], dup = [], warned = [];
   for (let k = 0; k < links.length; k++) {
     setStatus(`Procurando canal ${links.length > 1 ? (k + 1) + ' de ' + links.length : ''}…`);
     try {
@@ -524,6 +595,9 @@ async function addChannels() {
       channels.push({ id: r.id, name: name || 'Canal', avatar, addedAt: Date.now() });
       cache[r.id] = { at: Date.now(), videos: d.videos };
       saveChannels(); saveCache();
+      setStatus(`Testando se ${name} deixa tocar fora do YouTube…`);
+      await checkEmbeds(d.videos.map((v) => v.id));
+      if (embStats(r.id).allBlocked) warned.push(name);
       added.push(`${name} (${d.videos.length} vídeos)`);
       renderChannelList();
     } catch (e) {
@@ -534,6 +608,7 @@ async function addChannels() {
   const lines = [];
   if (added.length) lines.push('✅ Adicionado: ' + added.join(', '));
   if (dup.length) lines.push('ℹ️ Já estava na lista: ' + dup.join(', '));
+  if (warned.length) lines.push('⚠️ Não permite tocar fora do YouTube (os vídeos não vão aparecer): ' + warned.join(', '));
   if (failed.length) lines.push('❌ Não consegui: ' + failed.join('; '));
   setStatus(lines.join('\n'), failed.length && !added.length ? 'err' : 'ok');
   if (added.length) $('#addInput').value = failed.map((f) => f.split(' — ')[0]).join('\n');
@@ -574,7 +649,7 @@ function bind() {
   seek.addEventListener('input', () => { seeking = true; $('#pCur').textContent = fmtTime(seek.value); showControls(true); });
   seek.addEventListener('change', () => { if (playerReady) player.seekTo(Number(seek.value), true); seeking = false; scheduleHide(); });
   $('#endMore').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openPlayer(Number(b.dataset.i)); });
-  $('#endReplay').addEventListener('click', () => { $('#endScreen').classList.add('hidden'); if (playerReady) { player.seekTo(0, true); player.playVideo(); } });
+  $('#endReplay').addEventListener('click', () => { $('#endScreen').classList.add('hidden'); $('#ytwrap').classList.remove('gone'); if (playerReady) { player.seekTo(0, true); player.playVideo(); } });
   $('#endBack').addEventListener('click', closePlayer);
 
   $('#pinPad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pinKey(b.dataset.k); });
@@ -614,6 +689,11 @@ window.tkBack = function () {
   if (!$('#player').classList.contains('hidden')) { closePlayer(); return true; }
   if (filter !== 'all') { filter = 'all'; renderAll(); return true; }
   return false;
+};
+/** Algo tentou abrir o YouTube ou outro site: só abre com a senha dos pais. */
+window.tkExternal = function (url) {
+  window.tkPause();
+  askPin(() => { if (NATIVE && NATIVE.openExternal) NATIVE.openExternal(url); }, false, 'Para abrir fora do app, digite a senha');
 };
 window.tkPause = function () { if (playerReady && current) { try { player.pauseVideo(); } catch (e) {} } };
 window.tkResume = function () { refresh(false); };

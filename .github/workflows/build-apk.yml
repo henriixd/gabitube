@@ -21,22 +21,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.14.3"
 
-      - name: Compilar APK
-        run: gradle assembleDebug --no-daemon
+      - name: Compilar (Casa .apk + Play Store .aab)
+        run: gradle assembleCasaRelease bundlePlayRelease --no-daemon
 
       - name: Renomear
-        run: cp app/build/outputs/apk/debug/app-debug.apk GabiTube.apk
+        run: |
+          cp app/build/outputs/apk/casa/release/app-casa-release.apk GabiTube-Casa.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab GabiTube-PlayStore-sem-assinatura.aab
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GabiTube-apk
-          path: GabiTube.apk
+          name: GabiTube
+          path: |
+            GabiTube-Casa.apk
+            GabiTube-PlayStore-sem-assinatura.aab
 
       - name: Publicar para baixar no celular
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: GabiTube v1.0.${{ github.run_number }}
-          files: GabiTube.apk
+          tag_name: v1.1.${{ github.run_number }}
+          name: GabiTube v1.1.${{ github.run_number }}
+          files: |
+            GabiTube-Casa.apk
+            GabiTube-PlayStore-sem-assinatura.aab
