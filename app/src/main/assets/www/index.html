@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>GabiTube</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Ícones -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 6v12a1 1 0 0 0 1.5.86L15 13.7V18h3V6h-3v4.3L6.5 5.14A1 1 0 0 0 5 6z"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 4.6-.02-.2.02-.2 1.7-1.3a.5.5 0 0 0 .12-.64l-1.6-2.8a.5.5 0 0 0-.6-.22l-2 .8a7.3 7.3 0 0 0-.7-.4l-.3-2.1a.5.5 0 0 0-.5-.42h-3.2a.5.5 0 0 0-.5.42l-.3 2.1a7 7 0 0 0-.7.4l-2-.8a.5.5 0 0 0-.6.22l-1.6 2.8a.5.5 0 0 0 .12.64l1.7 1.3-.02.4.02.4-1.7 1.3a.5.5 0 0 0-.12.64l1.6 2.8c.13.22.39.3.6.22l2-.8.7.4.3 2.1c.04.24.25.42.5.42h3.2c.25 0 .46-.18.5-.42l.3-2.1.7-.4 2 .8c.23.08.48 0 .6-.22l1.6-2.8a.5.5 0 0 0-.12-.64z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 1 0 20 12h-2.5a5.5 5.5 0 1 1-1.6-3.9L13 11h7V4z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></symbol>
+</svg>
+
+<!-- TELA PRINCIPAL (crianças) -->
+<div id="home">
+  <header class="top">
+    <img class="logo" src="logo.webp" alt="GabiTube">
+    <div class="top-actions">
+      <button id="btnRefresh" class="round-btn" aria-label="Atualizar"><svg><use href="#i-refresh"/></svg></button>
+      <button id="btnParent" class="round-btn lock-btn" aria-label="Área dos pais (segure)">
+        <svg class="ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/></svg>
+        <svg><use href="#i-lock"/></svg>
+      </button>
+    </div>
+  </header>
+  <nav id="chips" class="chips"></nav>
+  <main id="feed" class="feed"></main>
+  <div id="sentinel"></div>
+  <div id="emptyState" class="empty hidden"></div>
+</div>
+
+<!-- PLAYER -->
+<section id="player" class="player hidden">
+  <div id="ytwrap"><div id="yt"></div></div>
+  <div id="shield"></div>
+  <div id="pBusy" class="p-busy hidden"><div class="spinner"></div></div>
+  <button id="pausedCover" class="paused-cover hidden" aria-label="Continuar">
+    <span class="big-play"><svg><use href="#i-play"/></svg></span>
+  </button>
+  <div id="controls" class="controls">
+    <div class="c-top">
+      <button id="pBack" class="ctl c-btn" aria-label="Voltar"><svg><use href="#i-back"/></svg></button>
+      <div id="pTitle" class="c-title"></div>
+    </div>
+    <div class="c-mid">
+      <button id="pToggle" class="ctl c-big" aria-label="Pausar"><svg><use id="pToggleIcon" href="#i-pause"/></svg></button>
+    </div>
+    <div class="c-bottom">
+      <span id="pCur" class="c-time">0:00</span>
+      <input id="pSeek" class="ctl c-seek" type="range" min="0" max="100" step="1" value="0">
+      <span id="pDur" class="c-time">0:00</span>
+    </div>
+  </div>
+  <div id="endScreen" class="end hidden">
+    <div class="end-box">
+      <div id="endMsg" class="end-msg">Acabou! 🎉</div>
+      <div id="endMore" class="end-more"></div>
+      <div class="end-actions">
+        <button id="endBack" class="pill pill-ghost"><svg><use href="#i-back"/></svg></button>
+        <button id="endReplay" class="pill"><svg><use href="#i-replay"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SENHA -->
+<section id="pin" class="overlay hidden">
+  <div class="pin-box">
+    <div class="pin-icon"><svg><use href="#i-lock"/></svg></div>
+    <div id="pinTitle" class="pin-title">Área dos pais</div>
+    <div id="pinSub" class="pin-sub">Digite a senha</div>
+    <div id="pinDots" class="pin-dots"><i></i><i></i><i></i><i></i></div>
+    <div id="pinPad" class="pin-pad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="x" class="pin-cancel">Sair</button><button data-k="0">0</button><button data-k="del" class="pin-del">⌫</button>
+    </div>
+  </div>
+</section>
+
+<!-- ÁREA DOS PAIS -->
+<section id="parent" class="overlay sheet hidden">
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <h2>Área dos pais</h2>
+      <button id="parentClose" class="round-btn" aria-label="Fechar"><svg><use href="#i-close"/></svg></button>
+    </div>
+
+    <div class="card">
+      <h3>Adicionar canal ou playlist</h3>
+      <p class="help">Cole o link do canal (ou de uma playlist) do YouTube. Pode colar vários de uma vez, um por linha.</p>
+      <textarea id="addInput" rows="3" placeholder="https://www.youtube.com/@nomedocanal" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+      <button id="addBtn" class="pill pill-wide">Adicionar canal</button>
+      <div id="addStatus" class="status"></div>
+    </div>
+
+    <div class="card">
+      <h3>Canais e playlists <span id="chCount" class="count">0</span></h3>
+      <div id="chList" class="ch-list"></div>
+    </div>
+
+    <div class="card">
+      <h3>Opções</h3>
+      <label class="switch-row"><span>Mostrar Shorts</span><input type="checkbox" id="optShorts"><i class="switch"></i></label>
+    </div>
+
+    <div class="card">
+      <h3>Outros celulares</h3>
+      <p class="help">Para usar a mesma lista no celular dos outros filhos: copie os links abaixo e cole em "Adicionar canal" no outro aparelho.</p>
+      <button id="exportBtn" class="pill pill-ghost pill-wide">Mostrar lista de links</button>
+      <textarea id="exportBox" class="hidden" rows="5" readonly></textarea>
+    </div>
+
+    <div class="card">
+      <h3>Senha</h3>
+      <button id="changePin" class="pill pill-ghost pill-wide">Trocar senha</button>
+    </div>
+
+    <button id="parentDone" class="pill pill-wide pill-big">Pronto</button>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
