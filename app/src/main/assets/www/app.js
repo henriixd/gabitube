@@ -231,7 +231,9 @@ function renderFeed() {
   $('#feed').innerHTML = '';
   const empty = $('#emptyState');
   if (!channels.length) {
-    empty.innerHTML = '<img class="tv" src="tv.webp" alt=""><b>Ainda não tem nenhum canal.</b><br>Peça para um adulto adicionar os canais 🔒';
+    empty.innerHTML = seeding
+      ? '<img class="tv" src="tv.webp" alt=""><b>Preparando os vídeos…</b><br>Só um instantinho ⏳'
+      : '<img class="tv" src="tv.webp" alt=""><b>Ainda não tem nenhum canal.</b><br>Peça para um adulto adicionar os canais 🔒';
     empty.classList.remove('hidden');
   } else if (!list.length) {
     empty.innerHTML = refreshing ? '<span class="big">⏳</span>Carregando os vídeos…' : '<span class="big">🙈</span>Nenhum vídeo por aqui ainda.<br>Toque em atualizar ⟳.';
@@ -286,6 +288,51 @@ function embStats(id) {
   let checked = 0, blocked = 0;
   for (const v of vids) { if (v.id in emb) { checked++; if (emb[v.id] === 0) blocked++; } }
   return { total: vids.length, checked, blocked, allBlocked: checked > 0 && blocked === checked };
+}
+
+/* ---------- canais que já vêm com o app ---------- */
+// Na primeira vez que o app abre (sem nenhum canal), estes canais são adicionados sozinhos.
+// Os pais podem remover qualquer um deles na área dos pais.
+const DEFAULT_CHANNELS = [
+  'https://www.youtube.com/@peppapigportuguesoficial',        // Peppa Pig em Português Brasil - Canal Oficial
+  'https://www.youtube.com/@gatogalactico',                   // Gato Galáctico
+  'https://www.youtube.com/@3palavrinhas',                    // 3 Palavrinhas (historinhas bíblicas)
+  'https://www.youtube.com/channel/UCjZexdIGWiSDWdIBnsMVjRQ',  // Superbook Brasil (histórias bíblicas)
+];
+let seeding = false;
+async function seedDefaults() {
+  let pending = store.get('seedPending', null);
+  if (pending === null) {
+    if (channels.length) { store.set('seedPending', []); return; }   // quem já tem canais não recebe os padrões
+    pending = DEFAULT_CHANNELS.slice();
+  }
+  if (!pending.length || seeding) return;
+  seeding = true;
+  if (!list.length) renderFeed();
+  const left = [];
+  for (const link of pending) {
+    try {
+      const r = await resolveChannel(link);
+      if (!chById(r.id)) {
+        const d = await loadChannelVideos(r.id);
+        let name = r.name || d.name, avatar = r.avatar || d.avatar || '';
+        if (!avatar) {
+          try { const m = metaFromPage(await ytGet('https://www.youtube.com/channel/' + r.id)); avatar = m.avatar; name = name || m.name; } catch (e) {}
+        }
+        channels.push({ id: r.id, name: name || 'Canal', avatar, addedAt: Date.now() });
+        cache[r.id] = { at: Date.now(), videos: d.videos };
+        saveChannels(); saveCache();
+        renderAll();
+      }
+    } catch (e) {
+      console.warn('canal padrão falhou', link, e);
+      left.push(link);                                   // tenta de novo na próxima vez (ex.: sem internet)
+    }
+  }
+  store.set('seedPending', left);
+  seeding = false;
+  renderAll();
+  if (await checkEmbeds(allVideoIds())) renderAll();
 }
 
 /* ---------- atualização ---------- */
@@ -696,8 +743,8 @@ window.tkExternal = function (url) {
   askPin(() => { if (NATIVE && NATIVE.openExternal) NATIVE.openExternal(url); }, false, 'Para abrir fora do app, digite a senha');
 };
 window.tkPause = function () { if (playerReady && current) { try { player.pauseVideo(); } catch (e) {} } };
-window.tkResume = function () { refresh(false); };
+window.tkResume = function () { seedDefaults().then(() => refresh(false)); };
 
 bind();
 renderAll();
-refresh(false);
+seedDefaults().then(() => refresh(false));
